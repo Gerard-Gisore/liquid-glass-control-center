@@ -1,5 +1,6 @@
 package com.liquidglass.controlcenter.system
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,9 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,10 +27,10 @@ import com.liquidglass.controlcenter.MainActivity
 import kotlin.math.abs
 
 /**
- * Lightweight, Android 14-compliant overlay trigger service.
- * Places two slim pull-down handles along the top-left (Notifications) and
- * top-right (Control Center) edges—leaving the center Dynamic Bar untouched.
- * Swiping down opens Liquid Glass straight to the requested panel over any app.
+ * Android 14 / Infinix XOS 14.5 hardened overlay trigger service.
+ * Places two slim pill handles below the system status bar (default topOffset = 34dp)
+ * so SystemUI does not swallow touches. Supports BOTH swipe-down AND quick tap,
+ * and launches MainActivity using Android 14 background-activity-start PendingIntent.
  */
 class OverlayTriggerService : Service() {
 
@@ -51,10 +55,11 @@ class OverlayTriggerService : Service() {
 
         val showHints = intent?.getBooleanExtra(EXTRA_SHOW_HINTS, true) ?: true
         val widthDp = intent?.getIntExtra(EXTRA_WIDTH_DP, 110) ?: 110
-        val heightDp = intent?.getIntExtra(EXTRA_HEIGHT_DP, 26) ?: 26
+        val heightDp = intent?.getIntExtra(EXTRA_HEIGHT_DP, 28) ?: 28
+        val topOffsetDp = intent?.getIntExtra(EXTRA_TOP_OFFSET_DP, 34) ?: 34
 
         startAsForeground()
-        attachHandles(showHints, widthDp, heightDp)
+        attachHandles(showHints, widthDp, heightDp, topOffsetDp)
         return START_STICKY
     }
 
@@ -72,7 +77,7 @@ class OverlayTriggerService : Service() {
                 "Swipe-Down Overlay",
                 NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Keeps top-left & top-right Liquid Glass swipe handles active"
+                description = "Keeps top-left & top-right Liquid Glass handles active"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(ch)
@@ -100,7 +105,7 @@ class OverlayTriggerService : Service() {
 
         val notif = builder
             .setContentTitle("Liquid Glass Overlay Active")
-            .setContentText("Swipe down top-left for Alerts • top-right for Controls")
+            .setContentText("Tap or swipe down left handle (Alerts) • right handle (Controls)")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(openPi)
             .setOngoing(true)
@@ -120,7 +125,7 @@ class OverlayTriggerService : Service() {
         }
     }
 
-    private fun attachHandles(showHints: Boolean, widthDp: Int, heightDp: Int) {
+    private fun attachHandles(showHints: Boolean, widthDp: Int, heightDp: Int, topOffsetDp: Int) {
         removeHandles()
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -130,9 +135,10 @@ class OverlayTriggerService : Service() {
 
         val wPx = dpToPx(widthDp)
         val hPx = dpToPx(heightDp)
+        val yPx = dpToPx(topOffsetDp)
 
-        val leftParams = buildParams(Gravity.TOP or Gravity.START, wPx, hPx)
-        val rightParams = buildParams(Gravity.TOP or Gravity.END, wPx, hPx)
+        val leftParams = buildParams(Gravity.TOP or Gravity.START, wPx, hPx, yPx)
+        val rightParams = buildParams(Gravity.TOP or Gravity.END, wPx, hPx, yPx)
 
         try {
             wm.addView(leftHandle, leftParams)
@@ -150,7 +156,7 @@ class OverlayTriggerService : Service() {
         rightHandle = null
     }
 
-    private fun buildParams(gravity: Int, wPx: Int, hPx: Int): WindowManager.LayoutParams {
+    private fun buildParams(gravity: Int, wPx: Int, hPx: Int, yOffsetPx: Int): WindowManager.LayoutParams {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -162,13 +168,13 @@ class OverlayTriggerService : Service() {
             hPx,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             this.gravity = gravity
             x = 0
-            y = 0
+            y = yOffsetPx
         }
     }
 
@@ -177,22 +183,23 @@ class OverlayTriggerService : Service() {
         if (showHint) {
             val pill = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpToPx(6).toFloat()
+                cornerRadius = dpToPx(8).toFloat()
                 setColor(
-                    if (targetTab == TAB_CONTROLS) Color.argb(95, 56, 189, 248)
-                    else Color.argb(95, 255, 255, 255)
+                    if (targetTab == TAB_CONTROLS) Color.argb(120, 56, 189, 248)
+                    else Color.argb(120, 255, 255, 255)
                 )
             }
             view.background = pill
-            view.alpha = 0.55f
+            view.alpha = 0.65f
         } else {
-            view.setBackgroundColor(Color.TRANSPARENT)
+            view.setBackgroundColor(Color.argb(1, 0, 0, 0))
         }
 
         var downY = 0f
         var downX = 0f
         var triggered = false
-        val threshold = dpToPx(24).toFloat()
+        val swipeThreshold = dpToPx(14).toFloat()
+        val tapSlop = dpToPx(10).toFloat()
 
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
@@ -204,14 +211,26 @@ class OverlayTriggerService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = event.rawY - downY
-                    val dx = abs(event.rawX - downX)
-                    if (!triggered && dy > threshold && dy > dx) {
+                    if (!triggered && dy > swipeThreshold) {
                         triggered = true
+                        vibrateTick()
                         launchPanel(targetTab)
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    val dx = abs(event.rawX - downX)
+                    val dy = abs(event.rawY - downY)
+                    // Also trigger cleanly on a quick tap!
+                    if (!triggered && dx < tapSlop && dy < tapSlop) {
+                        triggered = true
+                        vibrateTick()
+                        launchPanel(targetTab)
+                    }
+                    triggered = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     triggered = false
                     true
                 }
@@ -221,12 +240,56 @@ class OverlayTriggerService : Service() {
         return view
     }
 
+    private fun vibrateTick() {
+        try {
+            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                vm.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
+        } catch (_: Throwable) {
+            // ignore
+        }
+    }
+
     private fun launchPanel(targetTab: String) {
         val intent = Intent(this, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            )
             putExtra(EXTRA_OPEN_TAB, targetTab)
         }
-        startActivity(intent)
+        val reqCode = if (targetTab == TAB_CONTROLS) 201 else 202
+        val pi = PendingIntent.getActivity(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val opts = ActivityOptions.makeBasic()
+                opts.pendingIntentBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                pi.send(this, 0, null, null, null, null, opts.toBundle())
+            } else {
+                pi.send()
+            }
+        } catch (_: Throwable) {
+            try {
+                startActivity(intent)
+            } catch (_: Throwable) {
+                // ignore
+            }
+        }
     }
 
     private fun dpToPx(dp: Int): Int =
@@ -237,16 +300,24 @@ class OverlayTriggerService : Service() {
         const val EXTRA_SHOW_HINTS = "extra_show_hints"
         const val EXTRA_WIDTH_DP = "extra_width_dp"
         const val EXTRA_HEIGHT_DP = "extra_height_dp"
+        const val EXTRA_TOP_OFFSET_DP = "extra_top_offset_dp"
         const val EXTRA_OPEN_TAB = "extra_open_tab"
         const val TAB_CONTROLS = "controls"
         const val TAB_NOTIFICATIONS = "notifications"
         private const val NOTIF_ID = 7401
 
-        fun startOrUpdate(context: Context, showHints: Boolean, widthDp: Int, heightDp: Int) {
+        fun startOrUpdate(
+            context: Context,
+            showHints: Boolean,
+            widthDp: Int,
+            heightDp: Int,
+            topOffsetDp: Int
+        ) {
             val intent = Intent(context, OverlayTriggerService::class.java).apply {
                 putExtra(EXTRA_SHOW_HINTS, showHints)
                 putExtra(EXTRA_WIDTH_DP, widthDp)
                 putExtra(EXTRA_HEIGHT_DP, heightDp)
+                putExtra(EXTRA_TOP_OFFSET_DP, topOffsetDp)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

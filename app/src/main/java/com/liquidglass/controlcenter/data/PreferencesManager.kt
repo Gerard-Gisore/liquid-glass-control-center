@@ -29,6 +29,7 @@ class PreferencesManager(private val context: Context) {
         val OVERLAY_SHOW_HINTS = booleanPreferencesKey("overlay_show_hints")
         val OVERLAY_HANDLE_WIDTH = floatPreferencesKey("overlay_handle_width")
         val OVERLAY_HANDLE_HEIGHT = floatPreferencesKey("overlay_handle_height")
+        val OVERLAY_TOP_OFFSET = floatPreferencesKey("overlay_top_offset")
     }
 
     val preferencesFlow: Flow<LiquidGlassPreferences> = context.dataStore.data.map { prefs ->
@@ -60,7 +61,8 @@ class PreferencesManager(private val context: Context) {
             overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
             overlayShowHints = prefs[Keys.OVERLAY_SHOW_HINTS] ?: true,
             overlayHandleWidthDp = (prefs[Keys.OVERLAY_HANDLE_WIDTH] ?: 110f).toInt(),
-            overlayHandleHeightDp = (prefs[Keys.OVERLAY_HANDLE_HEIGHT] ?: 26f).toInt()
+            overlayHandleHeightDp = (prefs[Keys.OVERLAY_HANDLE_HEIGHT] ?: 28f).toInt(),
+            overlayTopOffsetDp = (prefs[Keys.OVERLAY_TOP_OFFSET] ?: 34f).toInt()
         )
     }
 
@@ -117,6 +119,10 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setOverlayHandleHeight(dp: Int) {
         context.dataStore.edit { it[Keys.OVERLAY_HANDLE_HEIGHT] = dp.coerceIn(14, 48).toFloat() }
+    }
+
+    suspend fun setOverlayTopOffset(dp: Int) {
+        context.dataStore.edit { it[Keys.OVERLAY_TOP_OFFSET] = dp.coerceIn(0, 96).toFloat() }
     }
 
     suspend fun resetTileLayout() {

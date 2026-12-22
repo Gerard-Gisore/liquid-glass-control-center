@@ -164,7 +164,8 @@ data class LiquidGlassPreferences(
     val overlayEnabled: Boolean = false,
     val overlayShowHints: Boolean = true,
     val overlayHandleWidthDp: Int = 110,
-    val overlayHandleHeightDp: Int = 26
+    val overlayHandleHeightDp: Int = 28,
+    val overlayTopOffsetDp: Int = 34
 )
 
 data class LiveSystemSnapshot(

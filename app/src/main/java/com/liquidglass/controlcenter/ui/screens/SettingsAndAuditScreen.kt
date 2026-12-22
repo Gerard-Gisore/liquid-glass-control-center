@@ -61,6 +61,7 @@ fun SettingsAndAuditScreen(
     onOverlayShowHintsChange: (Boolean) -> Unit,
     onOverlayWidthChange: (Int) -> Unit,
     onOverlayHeightChange: (Int) -> Unit,
+    onOverlayTopOffsetChange: (Int) -> Unit,
     onOpenNotifAccess: () -> Unit,
     onOpenWriteSettings: () -> Unit,
     onOpenDndAccess: () -> Unit,
@@ -307,7 +308,7 @@ fun SettingsAndAuditScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Pull down top-left for Notifications or top-right for Control Center over any app. Leaves the center Dynamic Bar untouched.",
+                    text = "Tap or swipe down left handle (Alerts) or right handle (Controls). Default Top Offset (34 dp) places them safely below the status bar so XOS won't block touches.",
                     color = tokens.secondaryText,
                     fontSize = 11.5.sp
                 )
@@ -361,6 +362,17 @@ fun SettingsAndAuditScreen(
                     value = prefs.overlayHandleHeightDp.toFloat(),
                     onValueChange = { onOverlayHeightChange(it.toInt()) },
                     valueRange = 14f..48f,
+                    colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = tokens.accent)
+                )
+                Text(
+                    text = "Top Offset (below status bar): ${prefs.overlayTopOffsetDp} dp",
+                    color = tokens.primaryText,
+                    fontSize = 12.sp
+                )
+                Slider(
+                    value = prefs.overlayTopOffsetDp.toFloat(),
+                    onValueChange = { onOverlayTopOffsetChange(it.toInt()) },
+                    valueRange = 0f..96f,
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = tokens.accent)
                 )
             }

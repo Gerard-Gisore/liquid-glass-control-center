@@ -108,6 +108,7 @@ fun LiquidGlassRoot(
         prefs.overlayShowHints,
         prefs.overlayHandleWidthDp,
         prefs.overlayHandleHeightDp,
+        prefs.overlayTopOffsetDp,
         audit.hasOverlayPermission
     ) {
         if (prefs.overlayEnabled && audit.hasOverlayPermission) {
@@ -115,7 +116,8 @@ fun LiquidGlassRoot(
                 context,
                 prefs.overlayShowHints,
                 prefs.overlayHandleWidthDp,
-                prefs.overlayHandleHeightDp
+                prefs.overlayHandleHeightDp,
+                prefs.overlayTopOffsetDp
             )
         } else {
             OverlayTriggerService.stop(context)
@@ -289,6 +291,7 @@ fun LiquidGlassRoot(
                             onOverlayShowHintsChange = { scope.launch { prefsManager.setOverlayShowHints(it) } },
                             onOverlayWidthChange = { scope.launch { prefsManager.setOverlayHandleWidth(it) } },
                             onOverlayHeightChange = { scope.launch { prefsManager.setOverlayHandleHeight(it) } },
+                            onOverlayTopOffsetChange = { scope.launch { prefsManager.setOverlayTopOffset(it) } },
                             onOpenNotifAccess = { controllers.openNotificationListenerSettings() },
                             onOpenWriteSettings = { controllers.openWriteSettingsPermission() },
                             onOpenDndAccess = { controllers.openDndPermission() },
