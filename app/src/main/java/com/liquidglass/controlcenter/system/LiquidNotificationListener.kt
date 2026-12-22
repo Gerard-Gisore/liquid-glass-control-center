@@ -259,7 +259,7 @@ class LiquidNotificationListener : NotificationListenerService() {
         return try {
             val bmp = extras.getParcelable(Notification.EXTRA_PICTURE) as? Bitmap
             if (bmp != null) return bmp
-            val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 extras.getParcelable(Notification.EXTRA_PICTURE_ICON, android.graphics.drawable.Icon::class.java)
             } else null
             icon?.loadDrawable(this)?.let { drawableToBitmap(it, 512) }

@@ -226,15 +226,24 @@ fun ControlCenterScreen(
             }
         }
         if (showAllVolumes) {
-            GlassSlider("Ring Volume", snapshot.ringVolumePercent, Icons.Rounded.PhoneInTalk) {
-                onVolumeChange(AudioManager.STREAM_RING, it)
-            }
-            GlassSlider("Alerts Volume", snapshot.notificationVolumePercent, Icons.Rounded.Notifications) {
-                onVolumeChange(AudioManager.STREAM_NOTIFICATION, it)
-            }
-            GlassSlider("Alarm Volume", snapshot.alarmVolumePercent, Icons.Rounded.Alarm) {
-                onVolumeChange(AudioManager.STREAM_ALARM, it)
-            }
+            GlassSlider(
+                label = "Ring Volume",
+                valuePercent = snapshot.ringVolumePercent,
+                icon = Icons.Rounded.PhoneInTalk,
+                onValueChange = { onVolumeChange(AudioManager.STREAM_RING, it) }
+            )
+            GlassSlider(
+                label = "Alerts Volume",
+                valuePercent = snapshot.notificationVolumePercent,
+                icon = Icons.Rounded.Notifications,
+                onValueChange = { onVolumeChange(AudioManager.STREAM_NOTIFICATION, it) }
+            )
+            GlassSlider(
+                label = "Alarm Volume",
+                valuePercent = snapshot.alarmVolumePercent,
+                icon = Icons.Rounded.Alarm,
+                onValueChange = { onVolumeChange(AudioManager.STREAM_ALARM, it) }
+            )
         }
 
         // Favorite Quick Tiles Grid (tap = toggle/open, long-press = floating Glass popup!)
