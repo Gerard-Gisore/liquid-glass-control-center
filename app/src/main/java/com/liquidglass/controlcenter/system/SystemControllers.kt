@@ -12,6 +12,7 @@ import android.location.LocationManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.nfc.NfcAdapter
 import android.os.BatteryManager
 import android.os.Build
@@ -172,7 +173,10 @@ class SystemControllers(private val context: Context) {
         try {
             audioManager.setStreamVolume(stream, target, 0)
         } catch (_: SecurityException) {
-            openIntent(Intent(Settings.ACTION_SOUND_SETTINGS))
+            openIntent(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME)
+                else Intent(Settings.ACTION_SOUND_SETTINGS)
+            )
         }
     }
 
@@ -269,6 +273,7 @@ class SystemControllers(private val context: Context) {
 
     fun triggerControl(id: ControlId) {
         when (id) {
+            // Compact floating system panels instead of full-screen Settings wherever Android 14 allows
             ControlId.WIFI -> openIntent(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_WIFI)
                 else Intent(Settings.ACTION_WIFI_SETTINGS)
@@ -287,7 +292,10 @@ class SystemControllers(private val context: Context) {
                 }
             }
             ControlId.QUICK_SHARE -> openIntent(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-            ControlId.NFC -> openIntent(Intent(Settings.ACTION_NFC_SETTINGS))
+            ControlId.NFC -> openIntent(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_NFC)
+                else Intent(Settings.ACTION_NFC_SETTINGS)
+            )
             ControlId.LOCATION -> openIntent(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             ControlId.CAST -> openIntent(Intent(Settings.ACTION_CAST_SETTINGS))
             ControlId.PRIVATE_DNS -> openIntent(Intent(Settings.ACTION_WIRELESS_SETTINGS))
@@ -295,7 +303,7 @@ class SystemControllers(private val context: Context) {
 
             ControlId.AUTO_BRIGHTNESS -> toggleAutoBrightness()
             ControlId.DARK_MODE -> openIntent(Intent(Settings.ACTION_DISPLAY_SETTINGS))
-            ControlId.EYE_COMFORT -> openIntent(Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS))
+            ControlId.EYE_COMFORT, ControlId.XOS_EYE_CARE -> openIntent(Intent(Settings.ACTION_NIGHT_DISPLAY_SETTINGS))
             ControlId.AUTO_ROTATE -> toggleAutoRotate()
             ControlId.SCREEN_TIMEOUT -> openIntent(Intent(Settings.ACTION_DISPLAY_SETTINGS))
             ControlId.DISPLAY_SIZE -> openIntent(Intent(Settings.ACTION_DISPLAY_SETTINGS))
@@ -305,9 +313,12 @@ class SystemControllers(private val context: Context) {
 
             ControlId.DND -> toggleDnd()
             ControlId.RINGER_MODE -> cycleRingerMode()
-            ControlId.AUDIO_OUTPUT -> openIntent(Intent(Settings.ACTION_SOUND_SETTINGS))
+            ControlId.AUDIO_OUTPUT -> openIntent(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Intent(Settings.Panel.ACTION_VOLUME)
+                else Intent(Settings.ACTION_SOUND_SETTINGS)
+            )
 
-            ControlId.BATTERY_SAVER -> openIntent(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+            ControlId.BATTERY_SAVER, ControlId.XOS_POWER_MARATHON -> openIntent(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
             ControlId.BATTERY_USAGE -> openIntent(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
             ControlId.STORAGE -> openIntent(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
             ControlId.DEVICE_TEMP -> openIntent(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
@@ -321,15 +332,24 @@ class SystemControllers(private val context: Context) {
             ControlId.SECURITY -> openIntent(Intent(Settings.ACTION_SECURITY_SETTINGS))
 
             ControlId.FLASHLIGHT -> toggleFlashlight()
+            ControlId.QR_SCANNER -> ThirdPartyIntegrations.launchQrScanner(context)
+            ControlId.MUSIC_SEARCH -> ThirdPartyIntegrations.launchGoogleMusicSearch(context)
+            ControlId.SMART_TRANSLATE -> ThirdPartyIntegrations.launchTranslator(context)
+            ControlId.SCREENSHOT -> openIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            ControlId.SCREEN_RECORD -> openIntent(Intent(Settings.ACTION_DISPLAY_SETTINGS))
             ControlId.ALARM -> openIntent(Intent(AlarmClock.ACTION_SHOW_ALARMS))
             ControlId.TIMER -> openIntent(Intent(AlarmClock.ACTION_SET_TIMER))
             ControlId.CALCULATOR -> openIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR))
             ControlId.ACCESSIBILITY -> openIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             ControlId.ONE_HANDED -> openIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
+            ControlId.XOS_SMART_PANEL -> {
+                if (!ThirdPartyIntegrations.launchPackage(context, ThirdPartyIntegrations.PKG_SMART_PANEL)) {
+                    openIntent(Intent(Settings.ACTION_SETTINGS))
+                }
+            }
             ControlId.XOS_SETTINGS,
-            ControlId.XOS_GAME_MODE,
-            ControlId.XOS_POWER_MARATHON -> openIntent(Intent(Settings.ACTION_SETTINGS))
+            ControlId.XOS_GAME_MODE -> openIntent(Intent(Settings.ACTION_SETTINGS))
 
             ControlId.PROTON_VPN -> ThirdPartyIntegrations.launchOrFallback(context, ThirdPartyIntegrations.PKG_PROTON_VPN, Settings.ACTION_VPN_SETTINGS)
             ControlId.POWERAMP -> ThirdPartyIntegrations.launchOrFallback(context, ThirdPartyIntegrations.PKG_POWERAMP, Settings.ACTION_SOUND_SETTINGS)
@@ -354,11 +374,13 @@ class SystemControllers(private val context: Context) {
     }
 
     fun openWriteSettingsPermission() {
-        openIntent(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS))
+        val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+        openIntent(intent)
     }
 
     fun openOverlayPermission() {
-        openIntent(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+        openIntent(intent)
     }
 
     fun openDndPermission() {
@@ -373,7 +395,7 @@ class SystemControllers(private val context: Context) {
             try {
                 context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Throwable) {
-                // Safe fallback
+                // safe fallback
             }
         }
     }

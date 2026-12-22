@@ -1,6 +1,7 @@
 package com.liquidglass.controlcenter.ui.screens
 
 import android.media.AudioManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,12 +20,15 @@ import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.liquidglass.controlcenter.data.ControlCategory
 import com.liquidglass.controlcenter.data.ControlId
 import com.liquidglass.controlcenter.data.LiquidGlassPreferences
 import com.liquidglass.controlcenter.data.LiveSystemSnapshot
@@ -43,15 +47,18 @@ fun ControlCenterScreen(
     snapshot: LiveSystemSnapshot,
     media: ActiveMediaInfo?,
     onTriggerControl: (ControlId) -> Unit,
+    onLongPressControl: (ControlId) -> Unit,
     onBrightnessChange: (Int) -> Unit,
     onVolumeChange: (Int, Int) -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaPrev: () -> Unit,
     onMediaNext: () -> Unit,
+    onMediaSeek: (Long) -> Unit,
     onMediaOpen: () -> Unit
 ) {
     val tokens = LocalGlassTokens.current
     val scroll = rememberScrollState()
+    var showAllVolumes by remember { mutableStateOf(false) }
 
     val favoriteControls = prefs.favoriteTileIds
         .mapNotNull { name -> ControlId.entries.firstOrNull { it.name == name } }
@@ -91,13 +98,17 @@ fun ControlCenterScreen(
         if (prefs.smartSuggestionsEnabled) {
             val suggestion = when {
                 snapshot.batteryPercent in 1..20 && !snapshot.batterySaverOn ->
-                    "Low battery (${snapshot.batteryPercent}%): Tap Battery Saver below." to ControlId.BATTERY_SAVER
+                    "Low battery (${snapshot.batteryPercent}%): Tap Battery Saver" to ControlId.BATTERY_SAVER
                 !snapshot.vpnActive && snapshot.protonVpnInstalled ->
-                    "VPN disconnected: Tap to open Proton VPN." to ControlId.PROTON_VPN
+                    "VPN disconnected: Tap to open Proton VPN" to ControlId.PROTON_VPN
                 else -> null
             }
             if (suggestion != null) {
-                GlassCard(cornerRadius = 20.dp, contentPadding = 12.dp) {
+                GlassCard(
+                    cornerRadius = 20.dp,
+                    contentPadding = 12.dp,
+                    modifier = Modifier.clickable { onTriggerControl(suggestion.second) }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -120,7 +131,7 @@ fun ControlCenterScreen(
             }
         }
 
-        // Primary 2x2 Connectivity Grid
+        // Primary 2x2 Connectivity Grid (long-press opens floating Glass Quick Card!)
         GlassCard(cornerRadius = 28.dp, elevated = true, contentPadding = 10.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,6 +141,7 @@ fun ControlCenterScreen(
                         icon = iconForControl(ControlId.WIFI),
                         active = snapshot.wifiConnected,
                         onClick = { onTriggerControl(ControlId.WIFI) },
+                        onLongClick = { onLongPressControl(ControlId.WIFI) },
                         modifier = Modifier.weight(1f)
                     )
                     GlassTile(
@@ -138,16 +150,18 @@ fun ControlCenterScreen(
                         icon = iconForControl(ControlId.BLUETOOTH),
                         active = snapshot.bluetoothEnabled,
                         onClick = { onTriggerControl(ControlId.BLUETOOTH) },
+                        onLongClick = { onLongPressControl(ControlId.BLUETOOTH) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassTile(
-                        title = "Mobile Data",
-                        subtitle = if (snapshot.mobileDataConnected) "Active" else "Panel",
+                        title = "Mobile",
+                        subtitle = if (snapshot.mobileDataConnected) "Active" else "Off",
                         icon = iconForControl(ControlId.MOBILE_DATA),
                         active = snapshot.mobileDataConnected,
                         onClick = { onTriggerControl(ControlId.MOBILE_DATA) },
+                        onLongClick = { onLongPressControl(ControlId.MOBILE_DATA) },
                         modifier = Modifier.weight(1f)
                     )
                     GlassTile(
@@ -156,18 +170,20 @@ fun ControlCenterScreen(
                         icon = iconForControl(ControlId.AIRPLANE),
                         active = snapshot.airplaneMode,
                         onClick = { onTriggerControl(ControlId.AIRPLANE) },
+                        onLongClick = { onLongPressControl(ControlId.AIRPLANE) },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // Media Player (Poweramp & active Android MediaSession)
+        // Media Player (Poweramp, Visha Player, Spotify, YT Music — with poster & seek bar!)
         GlassMediaPlayer(
             media = media,
             onPlayPause = onMediaPlayPause,
             onPrevious = onMediaPrev,
             onNext = onMediaNext,
+            onSeek = onMediaSeek,
             onOpenApp = onMediaOpen
         )
 
@@ -185,8 +201,11 @@ fun ControlCenterScreen(
             onValueChange = { onVolumeChange(AudioManager.STREAM_MUSIC, it) }
         )
 
-        // Secondary volume sliders (compact 3-col grid)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Interactive secondary volume cards (tap to expand full sliders)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.clickable { showAllVolumes = !showAllVolumes }
+        ) {
             GlassCard(modifier = Modifier.weight(1f), cornerRadius = 20.dp, contentPadding = 10.dp) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     Text("Ring", color = tokens.secondaryText, fontSize = 11.sp)
@@ -206,36 +225,54 @@ fun ControlCenterScreen(
                 }
             }
         }
-
-        // Favorite Quick Tiles Grid (2 columns)
-        Text(
-            text = "Quick Controls",
-            color = tokens.primaryText,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-        )
-        favoriteControls.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                pair.forEach { control ->
-                    val isActive = isTileActive(control, snapshot)
-                    val subtitle = dynamicSubtitle(control, snapshot)
-                    GlassTile(
-                        title = control.title,
-                        subtitle = subtitle,
-                        icon = iconForControl(control),
-                        active = isActive,
-                        onClick = { onTriggerControl(control) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (pair.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+        if (showAllVolumes) {
+            GlassSlider("Ring Volume", snapshot.ringVolumePercent, Icons.Rounded.PhoneInTalk) {
+                onVolumeChange(AudioManager.STREAM_RING, it)
+            }
+            GlassSlider("Alerts Volume", snapshot.notificationVolumePercent, Icons.Rounded.Notifications) {
+                onVolumeChange(AudioManager.STREAM_NOTIFICATION, it)
+            }
+            GlassSlider("Alarm Volume", snapshot.alarmVolumePercent, Icons.Rounded.Alarm) {
+                onVolumeChange(AudioManager.STREAM_ALARM, it)
             }
         }
 
-        // Google Ecosystem & Third-Party Integrations row
+        // Favorite Quick Tiles Grid (tap = toggle/open, long-press = floating Glass popup!)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Quick Controls",
+                color = tokens.primaryText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Hold tile for popup",
+                color = tokens.secondaryText,
+                fontSize = 10.5.sp
+            )
+        }
+        favoriteControls.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { control ->
+                    GlassTile(
+                        title = control.title,
+                        subtitle = dynamicSubtitle(control, snapshot),
+                        icon = iconForControl(control),
+                        active = isTileActive(control, snapshot),
+                        onClick = { onTriggerControl(control) },
+                        onLongClick = { onLongPressControl(control) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+
+        // Ecosystem & Apps
         Text(
             text = "Ecosystem & Apps",
             color = tokens.primaryText,
@@ -261,6 +298,7 @@ fun ControlCenterScreen(
                         icon = iconForControl(control),
                         active = false,
                         onClick = { onTriggerControl(control) },
+                        onLongClick = { onLongPressControl(control) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -268,27 +306,48 @@ fun ControlCenterScreen(
             }
         }
 
-        // Storage & XOS Info Card
+        // Infinix XOS & Device Hub
         GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Device & Infinix XOS",
+                    text = "Infinix XOS & Device",
                     color = tokens.primaryText,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Storage: ${"%.1f".format(snapshot.storageUsedGb)} / ${"%.1f".format(snapshot.storageTotalGb)} GB • Battery Health: ${snapshot.batteryHealthLabel}",
+                    text = "Storage: ${"%.1f".format(snapshot.storageUsedGb)} / ${"%.1f".format(snapshot.storageTotalGb)} GB • Health: ${snapshot.batteryHealthLabel}",
                     color = tokens.secondaryText,
                     fontSize = 12.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassTile(
-                        title = "XOS Settings",
-                        subtitle = "System hub",
-                        icon = iconForControl(ControlId.XOS_SETTINGS),
+                        title = "Smart Panel",
+                        subtitle = "XOS edge",
+                        icon = iconForControl(ControlId.XOS_SMART_PANEL),
                         active = false,
-                        onClick = { onTriggerControl(ControlId.XOS_SETTINGS) },
+                        onClick = { onTriggerControl(ControlId.XOS_SMART_PANEL) },
+                        onLongClick = { onLongPressControl(ControlId.XOS_SMART_PANEL) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassTile(
+                        title = "Game Mode",
+                        subtitle = "XArena",
+                        icon = iconForControl(ControlId.XOS_GAME_MODE),
+                        active = false,
+                        onClick = { onTriggerControl(ControlId.XOS_GAME_MODE) },
+                        onLongClick = { onLongPressControl(ControlId.XOS_GAME_MODE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassTile(
+                        title = "Marathon",
+                        subtitle = "Power save",
+                        icon = iconForControl(ControlId.XOS_POWER_MARATHON),
+                        active = false,
+                        onClick = { onTriggerControl(ControlId.XOS_POWER_MARATHON) },
+                        onLongClick = { onLongPressControl(ControlId.XOS_POWER_MARATHON) },
                         modifier = Modifier.weight(1f)
                     )
                     GlassTile(
@@ -297,6 +356,7 @@ fun ControlCenterScreen(
                         icon = iconForControl(ControlId.PRIVACY_DASHBOARD),
                         active = false,
                         onClick = { onTriggerControl(ControlId.PRIVACY_DASHBOARD) },
+                        onLongClick = { onLongPressControl(ControlId.PRIVACY_DASHBOARD) },
                         modifier = Modifier.weight(1f)
                     )
                 }

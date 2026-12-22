@@ -52,19 +52,18 @@ object SystemAudit {
         val dndAccess = nm.isNotificationPolicyAccessGranted
 
         val matrix = listOf(
-            CompatibilityItem("Flashlight (Rear LED)", CapabilityTier.PUBLIC_API, if (hasFlash) "Supported" else "Missing HW", "Direct CameraManager torch control"),
-            CompatibilityItem("Volume Sliders (4 streams)", CapabilityTier.PUBLIC_API, "Supported", "Media, Ring, Notification, Alarm"),
+            CompatibilityItem("Flashlight (Rear LED)", CapabilityTier.PUBLIC_API, if (hasFlash) "Supported" else "Missing HW", "Direct instant CameraManager torch toggle"),
+            CompatibilityItem("4 Volume Streams & Sound Mode", CapabilityTier.PUBLIC_API, "Supported", "Interactive sliders for Media, Ring, Alerts, Alarm"),
             CompatibilityItem("Battery Health / Temp / Storage", CapabilityTier.PUBLIC_API, "Supported", "Live BatteryManager & StatFs"),
             CompatibilityItem("VPN Active Indicator", CapabilityTier.PUBLIC_API, "Supported", "ConnectivityManager TRANSPORT_VPN"),
-            CompatibilityItem("Screen Brightness / Auto-Rotate", CapabilityTier.PERMISSION, if (writeSettings) "Granted" else "Needs Permission", "Requires Modify System Settings"),
-            CompatibilityItem("Do Not Disturb", CapabilityTier.PERMISSION, if (dndAccess) "Granted" else "Needs Permission", "Requires Notification Policy Access"),
-            CompatibilityItem("Live Notification Center", CapabilityTier.PERMISSION, if (notifAccess) "Granted" else "Needs Permission", "NotificationListenerService"),
-            CompatibilityItem("Media / Poweramp Controls", CapabilityTier.PERMISSION, if (notifAccess) "Granted" else "Needs Permission", "MediaSessionManager listener"),
-            CompatibilityItem("Wi-Fi / Bluetooth / Data Toggles", CapabilityTier.SHORTCUT, "Panel API", "Android 10+ blocks silent direct toggles"),
-            CompatibilityItem("NFC Toggle", CapabilityTier.SHORTCUT, if (hasNfc) "Settings Panel" else "No Hardware", "Variant-dependent on Infinix Hot 50i"),
-            CompatibilityItem("Proton VPN & Google Apps", CapabilityTier.THIRD_PARTY, "App Link", "Live status + official launch intents"),
-            CompatibilityItem("Floating Shade Overlay", CapabilityTier.PERMISSION, if (overlayPerm) "Granted" else "Optional", "Requires Display Over Other Apps"),
-            CompatibilityItem("Silent System Shade Replace / Reboot", CapabilityTier.PRIVILEGED, "Restricted", "Requires root, system app, or custom ROM")
+            CompatibilityItem("Brightness / Auto-Rotate", CapabilityTier.PERMISSION, if (writeSettings) "Granted" else "Needs Permission", "Requires Modify System Settings"),
+            CompatibilityItem("Do Not Disturb", CapabilityTier.PERMISSION, if (dndAccess) "Granted" else "Needs Permission", "Direct toggle once granted"),
+            CompatibilityItem("Notification Center + Quick Reply", CapabilityTier.PERMISSION, if (notifAccess) "Granted" else "Needs Permission", "Includes app icons, posters, inline RemoteInput reply & tap-to-open"),
+            CompatibilityItem("Media / Poweramp / Visha Poster Art", CapabilityTier.PERMISSION, if (notifAccess) "Granted" else "Needs Permission", "Reads MediaMetadata + URI + notification largeIcon fallback"),
+            CompatibilityItem("Wi-Fi / Data / NFC / Volume Panels", CapabilityTier.SHORTCUT, "Floating Panel", "Android 14 blocks silent toggles; opens compact bottom panels"),
+            CompatibilityItem("Long-Press Floating Tile Card", CapabilityTier.PUBLIC_API, "Supported", "Opens in-app Liquid Glass popup card with quick actions & panel shortcuts"),
+            CompatibilityItem("Music Search / Scan QR / Translator", CapabilityTier.THIRD_PARTY, "App Link", "Google Sound Search, Lens QR scanner, Translate intents"),
+            CompatibilityItem("Silent System Shade Replace / Screenshot", CapabilityTier.PRIVILEGED, "Restricted", "Requires root, AccessibilityService, or system privileges")
         )
 
         return DeviceReport(

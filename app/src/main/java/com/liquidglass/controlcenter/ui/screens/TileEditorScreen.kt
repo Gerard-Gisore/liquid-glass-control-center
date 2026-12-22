@@ -10,8 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,11 +79,34 @@ fun TileEditorScreen(
             )
         }
 
+        // High-contrast search field readable over any blurred photo
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search controls, apps, categories…") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Search",
+                    tint = tokens.accent
+                )
+            },
+            placeholder = {
+                Text(
+                    "Search controls, apps, XOS tiles…",
+                    color = tokens.secondaryText
+                )
+            },
             singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = tokens.primaryText,
+                unfocusedTextColor = tokens.primaryText,
+                focusedContainerColor = tokens.inactiveTileFill,
+                unfocusedContainerColor = tokens.inactiveTileFill,
+                focusedBorderColor = tokens.accent,
+                unfocusedBorderColor = tokens.glassBorderTop.copy(alpha = 0.50f),
+                cursorColor = tokens.accent
+            ),
             modifier = Modifier.fillMaxWidth()
         )
 

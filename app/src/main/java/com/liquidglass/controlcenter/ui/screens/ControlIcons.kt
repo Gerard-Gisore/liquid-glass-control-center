@@ -21,7 +21,7 @@ fun iconForControl(id: ControlId): ImageVector = when (id) {
     ControlId.CONNECTED_DEVICES -> Icons.Rounded.DevicesOther
     ControlId.AUTO_BRIGHTNESS -> Icons.Rounded.BrightnessAuto
     ControlId.DARK_MODE -> Icons.Rounded.DarkMode
-    ControlId.EYE_COMFORT -> Icons.Rounded.Visibility
+    ControlId.EYE_COMFORT, ControlId.XOS_EYE_CARE -> Icons.Rounded.Visibility
     ControlId.AUTO_ROTATE -> Icons.Rounded.ScreenRotation
     ControlId.SCREEN_TIMEOUT -> Icons.Rounded.Schedule
     ControlId.DISPLAY_SIZE -> Icons.Rounded.FormatSize
@@ -42,12 +42,18 @@ fun iconForControl(id: ControlId): ImageVector = when (id) {
     ControlId.BIOMETRICS -> Icons.Rounded.Fingerprint
     ControlId.FIND_MY_DEVICE -> Icons.Rounded.MyLocation
     ControlId.FLASHLIGHT -> Icons.Rounded.FlashlightOn
+    ControlId.QR_SCANNER -> Icons.Rounded.QrCodeScanner
+    ControlId.MUSIC_SEARCH -> Icons.Rounded.GraphicEq
+    ControlId.SMART_TRANSLATE -> Icons.Rounded.Translate
+    ControlId.SCREENSHOT -> Icons.Rounded.Screenshot
+    ControlId.SCREEN_RECORD -> Icons.Rounded.Videocam
     ControlId.ALARM -> Icons.Rounded.Alarm
     ControlId.TIMER -> Icons.Rounded.Timer
     ControlId.CALCULATOR -> Icons.Rounded.Calculate
     ControlId.ACCESSIBILITY -> Icons.Rounded.AccessibilityNew
     ControlId.ONE_HANDED -> Icons.Rounded.StayCurrentPortrait
     ControlId.XOS_SETTINGS -> Icons.Rounded.Settings
+    ControlId.XOS_SMART_PANEL -> Icons.Rounded.ViewSidebar
     ControlId.XOS_GAME_MODE -> Icons.Rounded.SportsEsports
     ControlId.POWERAMP, ControlId.SPOTIFY, ControlId.YOUTUBE_MUSIC -> Icons.Rounded.MusicNote
     ControlId.GEMINI -> Icons.Rounded.AutoAwesome

@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Connectivity & Device Status -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -15,12 +14,13 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- Optional hardware features (do not restrict Play/device install) -->
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
@@ -33,6 +33,7 @@
         <package android:name="org.telegram.messenger" />
         <package android:name="com.whatsapp" />
         <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.apps.translate" />
         <package android:name="com.google.android.apps.walletnfcrel" />
         <package android:name="com.google.android.apps.chromecast.app" />
         <package android:name="com.google.android.apps.maps" />
@@ -41,6 +42,8 @@
         <package android:name="com.google.android.apps.docs" />
         <package android:name="com.google.ar.lens" />
         <package android:name="com.google.android.keep" />
+        <package android:name="com.transsion.smartpanel" />
+        <package android:name="com.transsion.plat.appupdate" />
     </queries>
 
     <application
@@ -68,7 +71,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Real Notification Center Integration -->
         <service
             android:name=".system.LiquidNotificationListener"
             android:exported="true"
@@ -79,7 +81,6 @@
             </intent-filter>
         </service>
 
-        <!-- Native Quick Settings Launch Tile -->
         <service
             android:name=".system.LiquidTileService"
             android:exported="true"
@@ -89,6 +90,14 @@
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
+        </service>
+            <service
+            android:name=".system.OverlayTriggerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="overlay_control_center_gesture_handles" />
         </service>
     </application>
 </manifest>

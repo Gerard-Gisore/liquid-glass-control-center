@@ -15,16 +15,16 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Manages the user's custom photo background safely for low/mid-tier GPUs (Mali-G52 MC2).
- * Copies the picked photo into app-private storage, rotates per EXIF, downscales to
- * a memory-safe resolution, and produces fast StackBlur bitmaps so liquid glass refraction
- * stays silky smooth even when platform RenderEffect blur is bypassed.
+ * Loads and caches the user's custom photo background.
+ * Uses a crisp preview bitmap + fast StackBlur working buffer (0–64 radius)
+ * paired with Compose hardware Modifier.blur() in GlassBackdropLayer so dragging
+ * the Blur Intensity slider feels instant at 60 FPS on Mali-G52 MC2.
  */
 object BackgroundPhotoManager {
 
     private const val ORIGINAL_FILE = "custom_bg.jpg"
-    private const val MAX_DIMENSION = 1440
-    private const val BLUR_WORKING_MAX = 420
+    private const val MAX_DIMENSION = 1280
+    private const val BLUR_WORKING_MAX = 320
 
     suspend fun importPhoto(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
@@ -72,12 +72,16 @@ object BackgroundPhotoManager {
         File(context.filesDir, ORIGINAL_FILE).delete()
     }
 
-    suspend fun loadOriginalBitmap(path: String?): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun loadPreviewBitmap(path: String?): Bitmap? = withContext(Dispatchers.IO) {
         if (path.isNullOrBlank()) return@withContext null
         val f = File(path)
         if (!f.exists()) return@withContext null
         try {
-            BitmapFactory.decodeFile(f.absolutePath)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.absolutePath, bounds)
+            val scale = max(1, max(bounds.outWidth, bounds.outHeight) / 480)
+            val opts = BitmapFactory.Options().apply { inSampleSize = scale }
+            BitmapFactory.decodeFile(f.absolutePath, opts)
         } catch (_: Throwable) {
             null
         }
@@ -88,6 +92,16 @@ object BackgroundPhotoManager {
         val f = File(path)
         if (!f.exists()) return@withContext null
         try {
+            val safeRadius = radius.coerceIn(0, 64)
+            if (safeRadius == 0) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, bounds)
+                val scale = max(1, max(bounds.outWidth, bounds.outHeight) / MAX_DIMENSION)
+                return@withContext BitmapFactory.decodeFile(
+                    f.absolutePath,
+                    BitmapFactory.Options().apply { inSampleSize = scale }
+                )
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(f.absolutePath, bounds)
             val scale = max(1, max(bounds.outWidth, bounds.outHeight) / BLUR_WORKING_MAX)
@@ -97,8 +111,6 @@ object BackgroundPhotoManager {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val small = BitmapFactory.decodeFile(f.absolutePath, opts) ?: return@withContext null
-            val safeRadius = radius.coerceIn(0, 48)
-            if (safeRadius == 0) return@withContext small
             stackBlur(small, safeRadius)
         } catch (_: Throwable) {
             null
@@ -124,7 +136,6 @@ object BackgroundPhotoManager {
         }
     }
 
-    /** Fast in-place StackBlur algorithm (O(w*h), GPU-independent). */
     private fun stackBlur(sentBitmap: Bitmap, radius: Int): Bitmap {
         val bitmap = sentBitmap.copy(Bitmap.Config.ARGB_8888, true)
         if (radius < 1) return bitmap
@@ -142,16 +153,9 @@ object BackgroundPhotoManager {
         val r = IntArray(wh)
         val g = IntArray(wh)
         val b = IntArray(wh)
-        var rsum: Int
-        var gsum: Int
-        var bsum: Int
-        var x: Int
-        var y: Int
-        var i: Int
-        var p: Int
-        var yp: Int
-        var yi = 0
-        var yw = 0
+        var rsum: Int; var gsum: Int; var bsum: Int
+        var x: Int; var y: Int; var i: Int; var p: Int; var yp: Int
+        var yi = 0; var yw = 0
 
         val vmin = IntArray(max(w, h))
         var divsum = (div + 1) shr 1
@@ -164,17 +168,10 @@ object BackgroundPhotoManager {
         }
 
         val stack = Array(div) { IntArray(3) }
-        var stackpointer: Int
-        var stackstart: Int
-        var sir: IntArray
-        var rbs: Int
+        var stackpointer: Int; var stackstart: Int; var sir: IntArray; var rbs: Int
         val r1 = radius + 1
-        var routsum: Int
-        var goutsum: Int
-        var boutsum: Int
-        var rinsum: Int
-        var ginsum: Int
-        var binsum: Int
+        var routsum: Int; var goutsum: Int; var boutsum: Int
+        var rinsum: Int; var ginsum: Int; var binsum: Int
 
         y = 0
         while (y < h) {
@@ -189,9 +186,7 @@ object BackgroundPhotoManager {
                 sir[1] = (p and 0x00ff00) shr 8
                 sir[2] = p and 0x0000ff
                 rbs = r1 - abs(i)
-                rsum += sir[0] * rbs
-                gsum += sir[1] * rbs
-                bsum += sir[2] * rbs
+                rsum += sir[0] * rbs; gsum += sir[1] * rbs; bsum += sir[2] * rbs
                 if (i > 0) {
                     rinsum += sir[0]; ginsum += sir[1]; binsum += sir[2]
                 } else {
@@ -200,12 +195,9 @@ object BackgroundPhotoManager {
                 i++
             }
             stackpointer = radius
-
             x = 0
             while (x < w) {
-                r[yi] = dv[rsum]
-                g[yi] = dv[gsum]
-                b[yi] = dv[bsum]
+                r[yi] = dv[rsum]; g[yi] = dv[gsum]; b[yi] = dv[bsum]
                 rsum -= routsum; gsum -= goutsum; bsum -= boutsum
                 stackstart = stackpointer - radius + div
                 sir = stack[stackstart % div]

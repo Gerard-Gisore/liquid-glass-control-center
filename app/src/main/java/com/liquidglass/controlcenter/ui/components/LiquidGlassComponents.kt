@@ -1,13 +1,16 @@
 package com.liquidglass.controlcenter.ui.components
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,13 +45,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -57,26 +63,26 @@ import androidx.compose.ui.unit.sp
 import com.liquidglass.controlcenter.system.ActiveMediaInfo
 import com.liquidglass.controlcenter.ui.theme.LocalGlassTokens
 
-/**
- * Full-screen Liquid Glass backdrop layer.
- * Renders either the user's pre-blurred Custom Photo Background or a rich layered
- * optical atmospheric gradient when no photo is set.
- */
 @Composable
 fun GlassBackdropLayer(
     blurredPhoto: Bitmap?,
+    liveBlurDp: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGlassTokens.current
     Box(modifier = modifier.fillMaxSize()) {
         if (blurredPhoto != null) {
+            val imgMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && liveBlurDp > 0.5f) {
+                Modifier.fillMaxSize().blur(liveBlurDp.dp)
+            } else {
+                Modifier.fillMaxSize()
+            }
             Image(
                 bitmap = blurredPhoto.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = imgMod
             )
-            // Subtle optical scrim for readability across bright or busy photos
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -84,7 +90,7 @@ fun GlassBackdropLayer(
                         Brush.verticalGradient(
                             colors = listOf(
                                 tokens.backdropScrim.copy(alpha = tokens.backdropScrim.alpha * 1.15f),
-                                tokens.backdropScrim.copy(alpha = tokens.backdropScrim.alpha * 0.70f),
+                                tokens.backdropScrim.copy(alpha = tokens.backdropScrim.alpha * 0.72f),
                                 tokens.backdropScrim.copy(alpha = tokens.backdropScrim.alpha * 1.25f)
                             )
                         )
@@ -92,26 +98,11 @@ fun GlassBackdropLayer(
             )
         } else {
             val colors = if (tokens.isDark) {
-                listOf(
-                    Color(0xFF07111F),
-                    Color(0xFF0F2744),
-                    Color(0xFF172554),
-                    Color(0xFF090D16)
-                )
+                listOf(Color(0xFF07111F), Color(0xFF0F2744), Color(0xFF172554), Color(0xFF090D16))
             } else {
-                listOf(
-                    Color(0xFFDCEBFF),
-                    Color(0xFFEAF3FF),
-                    Color(0xFFCDE4FF),
-                    Color(0xFFEFF6FF)
-                )
+                listOf(Color(0xFFDCEBFF), Color(0xFFEAF3FF), Color(0xFFCDE4FF), Color(0xFFEFF6FF))
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.linearGradient(colors))
-            )
-            // Soft ambient optical glow
+            Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(colors)))
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -128,7 +119,6 @@ fun GlassBackdropLayer(
     }
 }
 
-/** Multi-layer translucent Liquid Glass surface with directional edge refraction highlight. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -155,10 +145,7 @@ fun GlassCard(
             .border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        tokens.glassBorderTop,
-                        tokens.glassBorderBottom
-                    )
+                    colors = listOf(tokens.glassBorderTop, tokens.glassBorderBottom)
                 ),
                 shape = shape
             )
@@ -167,6 +154,7 @@ fun GlassCard(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassTile(
     title: String,
@@ -174,10 +162,12 @@ fun GlassTile(
     icon: ImageVector,
     active: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     badge: String? = null
 ) {
     val tokens = LocalGlassTokens.current
+    val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -186,7 +176,7 @@ fun GlassTile(
         label = "tileScale"
     )
     val bgColor by animateColorAsState(
-        targetValue = if (active) tokens.accent.copy(alpha = 0.85f) else tokens.inactiveTileFill,
+        targetValue = if (active) tokens.accent.copy(alpha = 0.88f) else tokens.inactiveTileFill,
         label = "tileBg"
     )
     val iconTint by animateColorAsState(
@@ -210,12 +200,18 @@ fun GlassTile(
                 ),
                 shape = shape
             )
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
+                onLongClick = {
+                    if (onLongClick != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    }
+                }
             )
-            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .padding(horizontal = 10.dp, vertical = 11.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +219,7 @@ fun GlassTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(
                         if (active) Color.White.copy(alpha = 0.28f)
@@ -235,15 +231,15 @@ fun GlassTile(
                     imageVector = icon,
                     contentDescription = title,
                     tint = iconTint,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     color = if (active) Color(0xFF04101B) else tokens.primaryText,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -251,7 +247,7 @@ fun GlassTile(
                 Text(
                     text = badge ?: subtitle,
                     color = if (active) Color(0xCC04101B) else tokens.secondaryText,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -388,6 +384,7 @@ fun GlassMediaPlayer(
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
+    onSeek: (Long) -> Unit,
     onOpenApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -404,15 +401,16 @@ fun GlassMediaPlayer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(tokens.accent.copy(alpha = 0.22f)),
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(tokens.accent.copy(alpha = 0.22f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (media?.artwork != null) {
                         Image(
                             bitmap = media.artwork.asImageBitmap(),
-                            contentDescription = "Album art",
+                            contentDescription = "Album artwork",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -421,7 +419,7 @@ fun GlassMediaPlayer(
                             imageVector = Icons.Rounded.Album,
                             contentDescription = "No artwork",
                             tint = tokens.primaryText,
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
@@ -445,7 +443,30 @@ fun GlassMediaPlayer(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+
+            if (media != null && media.durationMs > 0L) {
+                Spacer(modifier = Modifier.height(6.dp))
+                val progress = (media.positionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
+                Slider(
+                    value = progress,
+                    onValueChange = { frac -> onSeek((frac * media.durationMs).toLong()) },
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = tokens.accent,
+                        inactiveTrackColor = tokens.primaryText.copy(alpha = 0.22f)
+                    ),
+                    modifier = Modifier.height(22.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(formatMs(media.positionMs), color = tokens.secondaryText, fontSize = 10.sp)
+                    Text(formatMs(media.durationMs), color = tokens.secondaryText, fontSize = 10.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -460,9 +481,9 @@ fun GlassMediaPlayer(
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(46.dp)
                         .clip(CircleShape)
-                        .background(tokens.accent.copy(alpha = if (media != null) 0.90f else 0.35f))
+                        .background(tokens.accent.copy(alpha = if (media != null) 0.92f else 0.35f))
                         .clickable { if (media != null) onPlayPause() else onOpenApp() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -482,6 +503,13 @@ fun GlassMediaPlayer(
             }
         }
     }
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val m = totalSec / 60L
+    val s = totalSec % 60L
+    return "%d:%02d".format(m, s)
 }
 
 @Composable
@@ -512,7 +540,7 @@ fun GlassPermissionCard(
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (granted) Color(0xFF10B981).copy(alpha = 0.25f) else tokens.accent.copy(alpha = 0.85f))
+                    .background(if (granted) Color(0xFF10B981).copy(alpha = 0.25f) else tokens.accent.copy(alpha = 0.88f))
                     .clickable(enabled = !granted) { onGrantClick() }
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {

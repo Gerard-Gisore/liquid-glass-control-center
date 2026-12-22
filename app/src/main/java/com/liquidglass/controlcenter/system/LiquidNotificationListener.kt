@@ -1,12 +1,31 @@
 package com.liquidglass.controlcenter.system
 
+import android.app.ActivityOptions
 import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.liquidglass.controlcenter.data.NotificationGroupCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+data class NotificationActionItem(
+    val index: Int,
+    val label: String,
+    val hasRemoteInput: Boolean,
+    val remoteInputPlaceholder: String? = null
+)
 
 data class LiveNotificationItem(
     val key: String,
@@ -18,7 +37,10 @@ data class LiveNotificationItem(
     val clearable: Boolean,
     val ongoing: Boolean,
     val groupCategory: NotificationGroupCategory,
-    val actionLabels: List<String>
+    val actions: List<NotificationActionItem>,
+    val appIcon: Bitmap? = null,
+    val largeIcon: Bitmap? = null,
+    val bigPicture: Bitmap? = null
 )
 
 object NotificationRepository {
@@ -32,6 +54,13 @@ object NotificationRepository {
         _notifications.value = items
     }
 
+    fun openNotification(context: Context, key: String, fallbackPackage: String) {
+        val opened = listenerRef?.openContentIntentSafe(key) == true
+        if (!opened) {
+            ThirdPartyIntegrations.launchPackage(context, fallbackPackage)
+        }
+    }
+
     fun dismiss(key: String) {
         listenerRef?.cancelNotificationSafe(key)
     }
@@ -43,8 +72,22 @@ object NotificationRepository {
         keys.forEach { listenerRef?.cancelNotificationSafe(it) }
     }
 
-    fun triggerAction(key: String, actionIndex: Int) {
-        listenerRef?.triggerActionSafe(key, actionIndex)
+    fun triggerAction(key: String, actionIndex: Int): Boolean {
+        return listenerRef?.triggerActionSafe(key, actionIndex) == true
+    }
+
+    fun sendQuickReply(context: Context, key: String, actionIndex: Int, replyText: String): Boolean {
+        return listenerRef?.sendQuickReplySafe(context, key, actionIndex, replyText) == true
+    }
+
+    /** Fallback artwork lookup for media players (e.g., Visha Player, Poweramp) */
+    fun findMediaArtworkForPackage(packageName: String): Bitmap? {
+        return _notifications.value
+            .firstOrNull { it.packageName == packageName && (it.bigPicture != null || it.largeIcon != null) }
+            ?.let { it.bigPicture ?: it.largeIcon }
+            ?: _notifications.value
+                .firstOrNull { it.groupCategory == NotificationGroupCategory.MEDIA && (it.bigPicture != null || it.largeIcon != null) }
+                ?.let { it.bigPicture ?: it.largeIcon }
     }
 }
 
@@ -72,6 +115,12 @@ class LiquidNotificationListener : NotificationListenerService() {
         MediaSessionHub.refresh(this)
     }
 
+    fun openContentIntentSafe(key: String): Boolean {
+        val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return false
+        val pi = sbn.notification.contentIntent ?: return false
+        return sendPendingIntent(pi)
+    }
+
     fun cancelNotificationSafe(key: String) {
         try {
             cancelNotification(key)
@@ -80,15 +129,51 @@ class LiquidNotificationListener : NotificationListenerService() {
         }
     }
 
-    fun triggerActionSafe(key: String, actionIndex: Int) {
-        try {
-            val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return
-            val actions = sbn.notification.actions ?: return
-            if (actionIndex in actions.indices) {
-                actions[actionIndex].actionIntent?.send()
+    fun triggerActionSafe(key: String, actionIndex: Int): Boolean {
+        val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return false
+        val actions = sbn.notification.actions ?: return false
+        if (actionIndex !in actions.indices) return false
+        val pi = actions[actionIndex].actionIntent ?: return false
+        return sendPendingIntent(pi)
+    }
+
+    fun sendQuickReplySafe(context: Context, key: String, actionIndex: Int, replyText: String): Boolean {
+        return try {
+            val sbn = activeNotifications?.firstOrNull { it.key == key } ?: return false
+            val action = sbn.notification.actions?.getOrNull(actionIndex) ?: return false
+            val remoteInputs = action.remoteInputs ?: return false
+            val fillInIntent = Intent()
+            val bundle = Bundle()
+            for (ri in remoteInputs) {
+                bundle.putCharSequence(ri.resultKey, replyText)
             }
+            RemoteInput.addResultsToIntent(remoteInputs, fillInIntent, bundle)
+            val pi = action.actionIntent ?: return false
+            pi.send(context, 0, fillInIntent)
+            true
         } catch (_: Throwable) {
-            // ignore
+            false
+        }
+    }
+
+    private fun sendPendingIntent(pi: PendingIntent): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val opts = ActivityOptions.makeBasic()
+                opts.pendingIntentBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                pi.send(this, 0, null, null, null, null, opts.toBundle())
+            } else {
+                pi.send()
+            }
+            true
+        } catch (_: Throwable) {
+            try {
+                pi.send()
+                true
+            } catch (_: Throwable) {
+                false
+            }
         }
     }
 
@@ -109,8 +194,29 @@ class LiquidNotificationListener : NotificationListenerService() {
                     sbn.packageName
                 }
 
+                val appIcon = try {
+                    drawableToBitmap(pm.getApplicationIcon(sbn.packageName), 96)
+                } catch (_: Throwable) {
+                    null
+                }
+
+                val largeIcon = extractLargeIcon(notif, extras)
+                val bigPicture = extractBigPicture(extras)
+
                 val cat = classify(sbn.packageName, notif.category)
-                val actionLabels = notif.actions?.mapNotNull { it.title?.toString() }.orEmpty()
+                val actionItems = notif.actions?.mapIndexedNotNull { idx, act ->
+                    val label = act.title?.toString()?.trim().orEmpty()
+                    if (label.isEmpty()) return@mapIndexedNotNull null
+                    val ris = act.remoteInputs
+                    val hasReply = !ris.isNullOrEmpty()
+                    val placeholder = ris?.firstOrNull()?.label?.toString()
+                    NotificationActionItem(
+                        index = idx,
+                        label = label,
+                        hasRemoteInput = hasReply,
+                        remoteInputPlaceholder = placeholder
+                    )
+                }.orEmpty()
 
                 LiveNotificationItem(
                     key = sbn.key,
@@ -122,13 +228,66 @@ class LiquidNotificationListener : NotificationListenerService() {
                     clearable = sbn.isClearable,
                     ongoing = sbn.isOngoing,
                     groupCategory = cat,
-                    actionLabels = actionLabels
+                    actions = actionItems,
+                    appIcon = appIcon,
+                    largeIcon = largeIcon,
+                    bigPicture = bigPicture
                 )
             }?.sortedByDescending { it.timestamp }.orEmpty()
         } catch (_: Throwable) {
             emptyList()
         }
         NotificationRepository.update(list)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractLargeIcon(notif: Notification, extras: Bundle): Bitmap? {
+        return try {
+            val icon = notif.getLargeIcon()
+            if (icon != null) {
+                drawableToBitmap(icon.loadDrawable(this), 160)?.let { return it }
+            }
+            (extras.getParcelable(Notification.EXTRA_LARGE_ICON_BIG) as? Bitmap)?.let { return it }
+            (extras.getParcelable(Notification.EXTRA_LARGE_ICON) as? Bitmap)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractBigPicture(extras: Bundle): Bitmap? {
+        return try {
+            val bmp = extras.getParcelable(Notification.EXTRA_PICTURE) as? Bitmap
+            if (bmp != null) return bmp
+            val icon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                extras.getParcelable(Notification.EXTRA_PICTURE_ICON, android.graphics.drawable.Icon::class.java)
+            } else null
+            icon?.loadDrawable(this)?.let { drawableToBitmap(it, 512) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun drawableToBitmap(drawable: Drawable?, maxPx: Int): Bitmap? {
+        if (drawable == null) return null
+        if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            val b = drawable.bitmap
+            if (b.width <= maxPx && b.height <= maxPx) return b
+            val scale = maxPx.toFloat() / maxOf(b.width, b.height)
+            return Bitmap.createScaledBitmap(
+                b,
+                (b.width * scale).toInt().coerceAtLeast(1),
+                (b.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        }
+        val w = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(maxPx) ?: maxPx
+        val h = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(maxPx) ?: maxPx
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, w, h)
+        drawable.draw(canvas)
+        return bmp
     }
 
     private fun classify(pkg: String, androidCat: String?): NotificationGroupCategory {
@@ -141,7 +300,7 @@ class LiquidNotificationListener : NotificationListenerService() {
                 pkg.contains("facebook") || pkg.contains("twitter") ->
                 NotificationGroupCategory.SOCIAL
             pkg.contains("music") || pkg.contains("spotify") || pkg.contains("poweramp") ||
-                pkg.contains("audioplayer") ->
+                pkg.contains("audioplayer") || pkg.contains("visha") || pkg.contains("video") ->
                 NotificationGroupCategory.MEDIA
             pkg.contains("calendar") || pkg.contains("keep") || pkg.contains("gmail") ||
                 pkg.contains("docs") ->

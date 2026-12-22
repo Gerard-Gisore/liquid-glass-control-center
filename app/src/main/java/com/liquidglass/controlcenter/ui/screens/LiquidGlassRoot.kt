@@ -11,14 +11,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,13 +45,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.liquidglass.controlcenter.data.BackgroundPhotoManager
+import com.liquidglass.controlcenter.data.ControlId
 import com.liquidglass.controlcenter.data.LiquidGlassPreferences
 import com.liquidglass.controlcenter.data.PreferencesManager
 import com.liquidglass.controlcenter.system.MediaSessionHub
+import com.liquidglass.controlcenter.system.OverlayTriggerService
 import com.liquidglass.controlcenter.system.NotificationRepository
 import com.liquidglass.controlcenter.system.SystemAudit
 import com.liquidglass.controlcenter.system.SystemControllers
 import com.liquidglass.controlcenter.ui.components.GlassBackdropLayer
+import com.liquidglass.controlcenter.ui.components.GlassCard
 import com.liquidglass.controlcenter.ui.theme.LocalGlassTokens
 import com.liquidglass.controlcenter.ui.theme.buildGlassTokens
 import kotlinx.coroutines.delay
@@ -62,7 +68,10 @@ private enum class RootTab(val label: String) {
 }
 
 @Composable
-fun LiquidGlassRoot() {
+fun LiquidGlassRoot(
+    requestedTabKey: String? = null,
+    onRequestedTabConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -78,16 +87,52 @@ fun LiquidGlassRoot() {
     var snapshot by remember { mutableStateOf(controllers.readSnapshot()) }
     var audit by remember { mutableStateOf(SystemAudit.runAudit(context)) }
     var blurredPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var previewPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var popupControl by remember { mutableStateOf<ControlId?>(null) }
 
-    // Recompute blurred custom photo backdrop whenever photo path or blur radius changes
-    LaunchedEffect(prefs.customPhotoPath, prefs.customPhotoBlurRadius.toInt()) {
+    LaunchedEffect(requestedTabKey) {
+        when (requestedTabKey) {
+            OverlayTriggerService.TAB_NOTIFICATIONS -> {
+                activeTab = RootTab.NOTIFICATIONS
+                onRequestedTabConsumed()
+            }
+            OverlayTriggerService.TAB_CONTROLS -> {
+                activeTab = RootTab.CONTROL
+                onRequestedTabConsumed()
+            }
+        }
+    }
+
+    LaunchedEffect(
+        prefs.overlayEnabled,
+        prefs.overlayShowHints,
+        prefs.overlayHandleWidthDp,
+        prefs.overlayHandleHeightDp,
+        audit.hasOverlayPermission
+    ) {
+        if (prefs.overlayEnabled && audit.hasOverlayPermission) {
+            OverlayTriggerService.startOrUpdate(
+                context,
+                prefs.overlayShowHints,
+                prefs.overlayHandleWidthDp,
+                prefs.overlayHandleHeightDp
+            )
+        } else {
+            OverlayTriggerService.stop(context)
+        }
+    }
+
+    LaunchedEffect(prefs.customPhotoPath) {
+        previewPhoto = BackgroundPhotoManager.loadPreviewBitmap(prefs.customPhotoPath)
+    }
+
+    LaunchedEffect(prefs.customPhotoPath, (prefs.customPhotoBlurRadius / 4f).toInt()) {
         blurredPhoto = BackgroundPhotoManager.loadBlurredBitmap(
             prefs.customPhotoPath,
             prefs.customPhotoBlurRadius.toInt()
         )
     }
 
-    // Refresh system state on resume and gently every 4 seconds while visible
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -102,7 +147,7 @@ fun LiquidGlassRoot() {
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(4000)
+            delay(2500)
             snapshot = controllers.readSnapshot()
             MediaSessionHub.refresh(context)
         }
@@ -122,10 +167,11 @@ fun LiquidGlassRoot() {
     }
 
     val tokens = buildGlassTokens(prefs)
+    val liveBlurDp = (prefs.customPhotoBlurRadius / 64f) * 18f
 
     CompositionLocalProvider(LocalGlassTokens provides tokens) {
         Box(modifier = Modifier.fillMaxSize()) {
-            GlassBackdropLayer(blurredPhoto = blurredPhoto)
+            GlassBackdropLayer(blurredPhoto = blurredPhoto, liveBlurDp = liveBlurDp)
 
             Column(
                 modifier = Modifier
@@ -133,7 +179,6 @@ fun LiquidGlassRoot() {
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
-                // Header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -158,7 +203,7 @@ fun LiquidGlassRoot() {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(tokens.accent.copy(alpha = 0.85f))
+                                .background(tokens.accent.copy(alpha = 0.88f))
                                 .clickable { activeTab = RootTab.NOTIFICATIONS }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
@@ -172,7 +217,6 @@ fun LiquidGlassRoot() {
                     }
                 }
 
-                // Active screen content
                 Box(modifier = Modifier.weight(1f)) {
                     when (activeTab) {
                         RootTab.CONTROL -> ControlCenterScreen(
@@ -182,6 +226,9 @@ fun LiquidGlassRoot() {
                             onTriggerControl = { id ->
                                 controllers.triggerControl(id)
                                 snapshot = controllers.readSnapshot()
+                            },
+                            onLongPressControl = { id ->
+                                popupControl = id
                             },
                             onBrightnessChange = { pct ->
                                 controllers.setBrightnessPercent(pct)
@@ -194,6 +241,7 @@ fun LiquidGlassRoot() {
                             onMediaPlayPause = { MediaSessionHub.togglePlayPause(context) },
                             onMediaPrev = { MediaSessionHub.skipPrevious(context) },
                             onMediaNext = { MediaSessionHub.skipNext(context) },
+                            onMediaSeek = { pos -> MediaSessionHub.seekTo(context, pos) },
                             onMediaOpen = { MediaSessionHub.openActiveApp(context) }
                         )
                         RootTab.NOTIFICATIONS -> NotificationCenterScreen(
@@ -217,6 +265,7 @@ fun LiquidGlassRoot() {
                         )
                         RootTab.SETTINGS -> SettingsAndAuditScreen(
                             prefs = prefs,
+                            previewPhoto = previewPhoto,
                             audit = audit,
                             onPickPhoto = {
                                 photoPickerLauncher.launch(
@@ -236,6 +285,10 @@ fun LiquidGlassRoot() {
                             onThemeModeChange = { scope.launch { prefsManager.setThemeMode(it) } },
                             onAnimationIntensityChange = { scope.launch { prefsManager.setAnimationIntensity(it) } },
                             onSmartSuggestionsChange = { scope.launch { prefsManager.setSmartSuggestions(it) } },
+                            onOverlayEnabledChange = { scope.launch { prefsManager.setOverlayEnabled(it) } },
+                            onOverlayShowHintsChange = { scope.launch { prefsManager.setOverlayShowHints(it) } },
+                            onOverlayWidthChange = { scope.launch { prefsManager.setOverlayHandleWidth(it) } },
+                            onOverlayHeightChange = { scope.launch { prefsManager.setOverlayHandleHeight(it) } },
                             onOpenNotifAccess = { controllers.openNotificationListenerSettings() },
                             onOpenWriteSettings = { controllers.openWriteSettingsPermission() },
                             onOpenDndAccess = { controllers.openDndPermission() },
@@ -272,6 +325,98 @@ fun LiquidGlassRoot() {
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
+                        }
+                    }
+                }
+            }
+
+            // Floating Liquid Glass Quick Popup on Tile Long-Press
+            popupControl?.let { ctrl ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clickable { popupControl = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    GlassCard(
+                        cornerRadius = 28.dp,
+                        elevated = true,
+                        contentPadding = 20.dp,
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .clickable(enabled = false) { }
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.accent.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = iconForControl(ctrl),
+                                    contentDescription = ctrl.title,
+                                    tint = tokens.accent,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                            Text(
+                                text = ctrl.title,
+                                color = tokens.primaryText,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${ctrl.category.label} • ${ctrl.tier.badge}",
+                                color = tokens.secondaryText,
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tokens.accent.copy(alpha = 0.90f))
+                                        .clickable {
+                                            controllers.triggerControl(ctrl)
+                                            snapshot = controllers.readSnapshot()
+                                            popupControl = null
+                                        }
+                                        .padding(vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Open Panel / Toggle",
+                                        color = Color(0xFF04101B),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tokens.inactiveTileFill)
+                                        .clickable { popupControl = null }
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Close",
+                                        color = tokens.primaryText,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }

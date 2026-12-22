@@ -25,6 +25,10 @@ class PreferencesManager(private val context: Context) {
         val SMART_SUGGESTIONS = booleanPreferencesKey("smart_suggestions")
         val FAVORITE_TILES = stringPreferencesKey("favorite_tiles_csv")
         val HIDDEN_TILES = stringSetPreferencesKey("hidden_tiles")
+        val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
+        val OVERLAY_SHOW_HINTS = booleanPreferencesKey("overlay_show_hints")
+        val OVERLAY_HANDLE_WIDTH = floatPreferencesKey("overlay_handle_width")
+        val OVERLAY_HANDLE_HEIGHT = floatPreferencesKey("overlay_handle_height")
     }
 
     val preferencesFlow: Flow<LiquidGlassPreferences> = context.dataStore.data.map { prefs ->
@@ -44,15 +48,19 @@ class PreferencesManager(private val context: Context) {
 
         LiquidGlassPreferences(
             customPhotoPath = prefs[Keys.CUSTOM_PHOTO_PATH]?.takeIf { it.isNotBlank() },
-            customPhotoBlurRadius = prefs[Keys.PHOTO_BLUR_RADIUS] ?: 24f,
-            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.20f,
+            customPhotoBlurRadius = prefs[Keys.PHOTO_BLUR_RADIUS] ?: 28f,
+            glassOpacity = prefs[Keys.GLASS_OPACITY] ?: 0.22f,
             glassBrightness = prefs[Keys.GLASS_BRIGHTNESS] ?: 0.14f,
             accentPreset = accent,
             themeMode = theme,
             animationIntensity = prefs[Keys.ANIMATION_INTENSITY] ?: 1.0f,
             smartSuggestionsEnabled = prefs[Keys.SMART_SUGGESTIONS] ?: true,
             favoriteTileIds = favList,
-            hiddenTileIds = prefs[Keys.HIDDEN_TILES] ?: emptySet()
+            hiddenTileIds = prefs[Keys.HIDDEN_TILES] ?: emptySet(),
+            overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
+            overlayShowHints = prefs[Keys.OVERLAY_SHOW_HINTS] ?: true,
+            overlayHandleWidthDp = (prefs[Keys.OVERLAY_HANDLE_WIDTH] ?: 110f).toInt(),
+            overlayHandleHeightDp = (prefs[Keys.OVERLAY_HANDLE_HEIGHT] ?: 26f).toInt()
         )
     }
 
@@ -64,7 +72,7 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setBlurRadius(radius: Float) {
-        context.dataStore.edit { it[Keys.PHOTO_BLUR_RADIUS] = radius.coerceIn(0f, 48f) }
+        context.dataStore.edit { it[Keys.PHOTO_BLUR_RADIUS] = radius.coerceIn(0f, 64f) }
     }
 
     suspend fun setGlassOpacity(opacity: Float) {
@@ -95,8 +103,20 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { it[Keys.FAVORITE_TILES] = ids.joinToString(",") }
     }
 
-    suspend fun setHiddenTiles(ids: Set<String>) {
-        context.dataStore.edit { it[Keys.HIDDEN_TILES] = ids }
+    suspend fun setOverlayEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.OVERLAY_ENABLED] = enabled }
+    }
+
+    suspend fun setOverlayShowHints(show: Boolean) {
+        context.dataStore.edit { it[Keys.OVERLAY_SHOW_HINTS] = show }
+    }
+
+    suspend fun setOverlayHandleWidth(dp: Int) {
+        context.dataStore.edit { it[Keys.OVERLAY_HANDLE_WIDTH] = dp.coerceIn(60, 180).toFloat() }
+    }
+
+    suspend fun setOverlayHandleHeight(dp: Int) {
+        context.dataStore.edit { it[Keys.OVERLAY_HANDLE_HEIGHT] = dp.coerceIn(14, 48).toFloat() }
     }
 
     suspend fun resetTileLayout() {

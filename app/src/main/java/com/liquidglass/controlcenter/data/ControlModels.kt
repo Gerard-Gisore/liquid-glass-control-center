@@ -15,7 +15,7 @@ enum class ControlCategory(val label: String) {
 enum class CapabilityTier(val badge: String) {
     PUBLIC_API("Native"),
     PERMISSION("Permission"),
-    SHORTCUT("Shortcut"),
+    SHORTCUT("Floating Panel"),
     THIRD_PARTY("App Link"),
     PRIVILEGED("System/Root")
 }
@@ -27,10 +27,10 @@ enum class ControlId(
     val tier: CapabilityTier
 ) {
     // Connectivity
-    WIFI("Wi-Fi", "Network panel", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
-    MOBILE_DATA("Mobile Data", "Cellular settings", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
+    WIFI("Wi-Fi", "Floating panel", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
+    MOBILE_DATA("Mobile", "Data panel", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
     BLUETOOTH("Bluetooth", "Device panel", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
-    AIRPLANE("Airplane", "System toggle", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
+    AIRPLANE("Airplane", "Toggle panel", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
     HOTSPOT("Hotspot", "Tethering", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
     DATA_SAVER("Data Saver", "Usage limits", ControlCategory.CONNECTIVITY, CapabilityTier.SHORTCUT),
     VPN("VPN", "Active status", ControlCategory.CONNECTIVITY, CapabilityTier.PUBLIC_API),
@@ -53,12 +53,12 @@ enum class ControlId(
     COLOR_CORRECTION("Color Mode", "Accessibility", ControlCategory.DISPLAY, CapabilityTier.SHORTCUT),
 
     // Sound
-    DND("Do Not Disturb", "Silence alerts", ControlCategory.SOUND, CapabilityTier.PERMISSION),
-    RINGER_MODE("Sound Mode", "Ring / Vibe / Mute", ControlCategory.SOUND, CapabilityTier.PUBLIC_API),
-    AUDIO_OUTPUT("Audio Output", "Output switcher", ControlCategory.SOUND, CapabilityTier.SHORTCUT),
+    DND("Do Not Disturb", "Direct toggle", ControlCategory.SOUND, CapabilityTier.PERMISSION),
+    RINGER_MODE("Sound Mode", "Ring/Vibe/Mute", ControlCategory.SOUND, CapabilityTier.PUBLIC_API),
+    AUDIO_OUTPUT("Audio Output", "Volume panel", ControlCategory.SOUND, CapabilityTier.SHORTCUT),
 
     // Power & Device
-    BATTERY_SAVER("Battery Saver", "Power settings", ControlCategory.POWER, CapabilityTier.SHORTCUT),
+    BATTERY_SAVER("Battery Saver", "Power saver", ControlCategory.POWER, CapabilityTier.SHORTCUT),
     BATTERY_USAGE("Battery Info", "Health & usage", ControlCategory.POWER, CapabilityTier.PUBLIC_API),
     STORAGE("Storage", "Free space", ControlCategory.POWER, CapabilityTier.PUBLIC_API),
     DEVICE_TEMP("Temperature", "Battery thermal", ControlCategory.POWER, CapabilityTier.PUBLIC_API),
@@ -72,18 +72,25 @@ enum class ControlId(
     FIND_MY_DEVICE("Find Device", "Location guard", ControlCategory.PRIVACY, CapabilityTier.SHORTCUT),
     SECURITY("Security", "System safety", ControlCategory.PRIVACY, CapabilityTier.SHORTCUT),
 
-    // Productivity
-    FLASHLIGHT("Flashlight", "Rear LED", ControlCategory.PRODUCTIVITY, CapabilityTier.PUBLIC_API),
+    // Productivity & Quick Tools (requested Infinix Hot 50i tiles!)
+    FLASHLIGHT("Flashlight", "Direct LED", ControlCategory.PRODUCTIVITY, CapabilityTier.PUBLIC_API),
+    QR_SCANNER("Scan QR", "Google Lens QR", ControlCategory.PRODUCTIVITY, CapabilityTier.THIRD_PARTY),
+    MUSIC_SEARCH("Music Search", "Hum / Song ID", ControlCategory.PRODUCTIVITY, CapabilityTier.THIRD_PARTY),
+    SMART_TRANSLATE("Translator", "Smart Translate", ControlCategory.PRODUCTIVITY, CapabilityTier.THIRD_PARTY),
+    SCREENSHOT("Screenshot", "Capture guide", ControlCategory.PRODUCTIVITY, CapabilityTier.PRIVILEGED),
+    SCREEN_RECORD("Screen Rec", "Recorder hub", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
     ALARM("Alarms", "Clock & timers", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
     TIMER("Timer", "Quick timer", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
     CALCULATOR("Calculator", "Quick math", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
     ACCESSIBILITY("Accessibility", "System tools", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
     ONE_HANDED("One-Handed", "Reachability", ControlCategory.PRODUCTIVITY, CapabilityTier.SHORTCUT),
 
-    // Infinix XOS shortcuts
+    // Infinix XOS specific shortcuts
     XOS_SETTINGS("XOS Settings", "System hub", ControlCategory.XOS, CapabilityTier.SHORTCUT),
-    XOS_GAME_MODE("Game Mode", "XArena / Utility", ControlCategory.XOS, CapabilityTier.SHORTCUT),
-    XOS_POWER_MARATHON("Power Marathon", "Infinix battery", ControlCategory.XOS, CapabilityTier.SHORTCUT),
+    XOS_SMART_PANEL("Smart Panel", "XOS edge bar", ControlCategory.XOS, CapabilityTier.SHORTCUT),
+    XOS_GAME_MODE("Game Mode", "XArena / Boost", ControlCategory.XOS, CapabilityTier.SHORTCUT),
+    XOS_POWER_MARATHON("Power Marathon", "Ultra saving", ControlCategory.XOS, CapabilityTier.SHORTCUT),
+    XOS_EYE_CARE("Eye Care", "XOS blue filter", ControlCategory.XOS, CapabilityTier.SHORTCUT),
 
     // Third-Party & Google Ecosystem
     PROTON_VPN("Proton VPN", "VPN status", ControlCategory.INTEGRATIONS, CapabilityTier.THIRD_PARTY),
@@ -128,8 +135,8 @@ enum class NotificationGroupCategory(val label: String) {
 
 data class LiquidGlassPreferences(
     val customPhotoPath: String? = null,
-    val customPhotoBlurRadius: Float = 24f,
-    val glassOpacity: Float = 0.20f,
+    val customPhotoBlurRadius: Float = 28f,
+    val glassOpacity: Float = 0.22f,
     val glassBrightness: Float = 0.14f,
     val accentPreset: GlassAccentPreset = GlassAccentPreset.ICE_BLUE,
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -140,16 +147,24 @@ data class LiquidGlassPreferences(
         ControlId.DND.name,
         ControlId.AUTO_ROTATE.name,
         ControlId.BATTERY_SAVER.name,
+        ControlId.MUSIC_SEARCH.name,
+        ControlId.QR_SCANNER.name,
+        ControlId.SMART_TRANSLATE.name,
+        ControlId.SCREENSHOT.name,
         ControlId.PROTON_VPN.name,
         ControlId.POWERAMP.name,
         ControlId.DARK_MODE.name,
         ControlId.EYE_COMFORT.name,
         ControlId.HOTSPOT.name,
         ControlId.QUICK_SHARE.name,
-        ControlId.ALARM.name,
-        ControlId.CALCULATOR.name
+        ControlId.RINGER_MODE.name,
+        ControlId.ALARM.name
     ),
-    val hiddenTileIds: Set<String> = emptySet()
+    val hiddenTileIds: Set<String> = emptySet(),
+    val overlayEnabled: Boolean = false,
+    val overlayShowHints: Boolean = true,
+    val overlayHandleWidthDp: Int = 110,
+    val overlayHandleHeightDp: Int = 26
 )
 
 data class LiveSystemSnapshot(

@@ -28,7 +28,7 @@ val LocalGlassTokens = staticCompositionLocalOf {
     GlassTokens(
         isDark = true,
         accent = Color(0xFF38BDF8),
-        surfaceAlpha = 0.20f,
+        surfaceAlpha = 0.22f,
         brightnessBoost = 0.14f,
         primaryText = Color.White,
         secondaryText = Color(0xCCFFFFFF),
@@ -63,13 +63,13 @@ fun buildGlassTokens(prefs: LiquidGlassPreferences): GlassTokens {
         surfaceAlpha = prefs.glassOpacity,
         brightnessBoost = prefs.glassBrightness,
         primaryText = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-        secondaryText = if (isDark) Color(0xCCE2E8F0) else Color(0xCC334155),
+        secondaryText = if (isDark) Color(0xDDE2E8F0) else Color(0xCC334155),
         glassFill = baseFill,
         glassElevatedFill = elevatedFill,
         glassBorderTop = if (isDark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.85f),
         glassBorderBottom = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f),
-        inactiveTileFill = if (isDark) Color(0xFF0B1220).copy(alpha = 0.34f) else Color.White.copy(alpha = 0.38f),
-        backdropScrim = if (isDark) Color(0xFF020617).copy(alpha = 0.34f) else Color(0xFFF8FAFC).copy(alpha = 0.24f),
+        inactiveTileFill = if (isDark) Color(0xFF0B1220).copy(alpha = 0.38f) else Color.White.copy(alpha = 0.38f),
+        backdropScrim = if (isDark) Color(0xFF020617).copy(alpha = 0.36f) else Color(0xFFF8FAFC).copy(alpha = 0.24f),
         animationIntensity = prefs.animationIntensity
     )
 }

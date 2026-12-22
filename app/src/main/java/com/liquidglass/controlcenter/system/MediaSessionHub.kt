@@ -3,10 +3,12 @@ package com.liquidglass.controlcenter.system
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,7 +43,6 @@ object MediaSessionHub {
                 return
             }
 
-            // Prioritize active playback, then Poweramp specifically
             val chosen = controllers.firstOrNull {
                 it.playbackState?.state == PlaybackState.STATE_PLAYING
             } ?: controllers.firstOrNull {
@@ -58,6 +59,8 @@ object MediaSessionHub {
                 chosen.packageName
             }
 
+            val art = resolveArtwork(context, chosen.packageName, meta)
+
             _mediaState.value = ActiveMediaInfo(
                 packageName = chosen.packageName,
                 appName = appName,
@@ -69,14 +72,47 @@ object MediaSessionHub {
                 isPlaying = pb?.state == PlaybackState.STATE_PLAYING,
                 positionMs = pb?.position ?: 0L,
                 durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
-                artwork = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                artwork = art
             )
         } catch (_: SecurityException) {
             activeController = null
             _mediaState.value = null
         } catch (_: Throwable) {
             // keep safe
+        }
+    }
+
+    /** Multi-source poster artwork resolver for Poweramp, Visha Player, Spotify, YT Music */
+    private fun resolveArtwork(context: Context, packageName: String, meta: MediaMetadata?): Bitmap? {
+        if (meta != null) {
+            meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)?.let { return it }
+            meta.getBitmap(MediaMetadata.METADATA_KEY_ART)?.let { return it }
+            meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)?.let { return it }
+
+            val uriKeys = listOf(
+                MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+                MediaMetadata.METADATA_KEY_ART_URI,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
+            )
+            for (k in uriKeys) {
+                val uriStr = meta.getString(k)
+                if (!uriStr.isNullOrBlank()) {
+                    loadBitmapFromUri(context, uriStr)?.let { return it }
+                }
+            }
+        }
+        // Fallback: grab the poster/largeIcon straight from the player's media notification!
+        return NotificationRepository.findMediaArtworkForPackage(packageName)
+    }
+
+    private fun loadBitmapFromUri(context: Context, uriStr: String): Bitmap? {
+        return try {
+            val uri = Uri.parse(uriStr)
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        } catch (_: Throwable) {
+            null
         }
     }
 
